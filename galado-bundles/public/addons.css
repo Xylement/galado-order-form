@@ -73,3 +73,7 @@
 /* PWP line quantity: the rule stated in place of a control that would only bounce back. */
 .gld-qty1{display:inline-block;min-width:2.2em;text-align:center;font-weight:600}
 .gld-qty1__why{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:#8A8A92}
+.gld-tier__body{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
+.gld-tier__body .gld-tier__slots{flex:1 1 auto}
+.gld-addons__go.gld-tier__go{width:auto;flex:0 0 auto;margin-left:auto;min-height:40px;padding:9px 18px;font-size:13px}
+@media (max-width:480px){.gld-addons__go.gld-tier__go{width:100%;margin-left:0}}
