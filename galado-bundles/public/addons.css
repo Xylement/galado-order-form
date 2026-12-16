@@ -75,5 +75,5 @@
 .gld-qty1__why{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:#8A8A92}
 .gld-tier__body{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
 .gld-tier__body .gld-tier__slots{flex:1 1 auto}
-.gld-addons__go.gld-tier__go{width:auto;flex:0 0 auto;margin-left:auto;min-height:40px;padding:9px 18px;font-size:13px}
-@media (max-width:480px){.gld-addons__go.gld-tier__go{width:100%;margin-left:0}}
+.gld-addons__go.gld-tier__go{width:auto;flex:0 0 auto;margin:0 auto;min-height:40px;padding:9px 18px;font-size:13px}
+@media (max-width:480px){.gld-addons__go.gld-tier__go{width:100%;margin:0}}
