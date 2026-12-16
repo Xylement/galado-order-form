@@ -140,7 +140,7 @@
       // Quantity tier teaser (owner r20, clip-ons): picked thumbnails plus
       // dashed + circles up to the next tier, title counting down to it.
       var tiers = (group.tiers && open.multi) ? group.tiers : null;
-      var tierBox = null;
+      var tierBox = null, topGo = null;
       if (tiers) {
         tierBox = document.createElement('div');
         tierBox.className = 'gld-tier';
@@ -148,9 +148,26 @@
         tTitle.className = 'gld-tier__title';
         var tSlots = document.createElement('div');
         tSlots.className = 'gld-tier__slots';
+        // A second Add to Basket beside the picks (owner, 16 Dec 2026): the clip-on list is long and
+        // shoppers did not find the button at the bottom. It mirrors the bottom button exactly.
+        var tBody = document.createElement('div');
+        tBody.className = 'gld-tier__body';
+        topGo = document.createElement('button');
+        topGo.type = 'button';
+        topGo.className = 'gld-addons__go gld-tier__go';
+        topGo.disabled = true;
+        topGo.textContent = CFG.i18n.pick;
+        topGo.addEventListener('click', function () { if (go && !go.disabled) go.click(); });
         tierBox.appendChild(tTitle);
-        tierBox.appendChild(tSlots);
+        tBody.appendChild(tSlots);
+        tBody.appendChild(topGo);
+        tierBox.appendChild(tBody);
         optsHost.appendChild(tierBox);
+      }
+      function syncTop() {
+        if (!topGo || !go) return;
+        topGo.disabled = go.disabled;
+        topGo.textContent = go.textContent;
       }
       function renderTier() {
         if (!tierBox) return;
@@ -221,6 +238,7 @@
             go.disabled = !open.picked.length;
             go.textContent = open.picked.length > 1 ? lbl + ' (' + open.picked.length + ')' : lbl;
             renderTier();
+            syncTop();
             return;
           }
           open.chosen = o.id;
@@ -282,6 +300,7 @@
         else add(section, item.product_id, open.chosen, go, meta);
       });
       optsHost.appendChild(go);
+      syncTop();
       // Long option lists push the confirm button below the fold and shoppers
       // did not realise they still had to press it (owner r24). Bring it into
       // view as soon as the picker opens.
