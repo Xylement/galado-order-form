@@ -3,7 +3,7 @@
  * Plugin Name: GALADO Warranty Registration
  * Plugin URI: https://galado.com.my
  * Description: Lets marketplace customers (Shopee, Lazada, TikTok, WhatsApp, social) register their purchase to extend warranty from 1 month to 6 months. Captures their contact info, subscribes them to Klaviyo marketing, and rewards them with a welcome coupon for future direct-website orders.
- * Version: 1.13.1
+ * Version: 1.14.0
  * Author: GALADO
  * Author URI: https://galado.com.my
  * License: GPL v2 or later
@@ -15,7 +15,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('GWARR_VERSION', '1.13.1');
+define('GWARR_VERSION', '1.14.0');
 define('GWARR_PATH', plugin_dir_path(__FILE__));
 define('GWARR_URL', plugin_dir_url(__FILE__));
 define('GWARR_TABLE', 'galado_warranties');
@@ -502,6 +502,7 @@ add_action('plugins_loaded', function () {
         // email is additionally routed to the warranty inbox for our orders.
         add_action('woocommerce_email_order_meta', ['GWARR_Claims', 'email_order_meta'], 10, 4);
         add_filter('woocommerce_email_recipient_new_order', ['GWARR_Claims', 'new_order_recipient'], 10, 3);
+        add_filter('woocommerce_email_recipient_customer_processing_order', ['GWARR_Claims', 'free_order_customer_recipient'], 99, 2);
 
         // GUARANTEED paid notification (v1.9.2): fee-only shipping orders can
         // jump pending -> completed on payment, and Woo's own New Order email

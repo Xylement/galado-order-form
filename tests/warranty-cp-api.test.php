@@ -114,13 +114,21 @@ class GWARR_Claims {
     public static function list($a) { return ['rows' => array_values($GLOBALS['claims']), 'total' => count($GLOBALS['claims'])]; }
     public static function latest_for_warranty($id) { return null; }
     public static function media_ids($c) { return json_decode($c->media_ids, true) ?: []; }
-    public static function last_order_error() { return 'gateway down'; }
+    public static function last_order_error() { return self::$order_on_approve ? self::$free_error : 'gateway down'; }
     public static function record_email_status($id, $ok) { $GLOBALS['calls'][] = ['email_status', $id, $ok]; }
     public static function ensure_order_billing($o, $u) {}
     public static function ensure_order_line_item($o) {}
-    public static function approve($id, $note, $fee) {
-        $GLOBALS['calls'][] = ['claim_approve', $id, $note, $fee];
+    public static $free_error = '';
+    public static function create_free_order($c, $sku) {
+        $GLOBALS['calls'][] = ['free_order', $c->id, $sku];
+        if (self::$free_error) return 0;
+        $c->shipping_fee = 0; $c->shipping_order_id = 888;
+        return 888;
+    }
+    public static function approve($id, $note, $fee, $opts = []) {
+        $GLOBALS['calls'][] = ['claim_approve', $id, $note, $fee, $opts];
         $GLOBALS['claims'][$id]->status = 'approved';
+        if ($fee <= 0 && empty($opts['no_parcel'])) self::create_free_order($GLOBALS['claims'][$id], $opts['stock_sku']);
         if ($fee > 0) {
             $GLOBALS['claims'][$id]->shipping_fee = $fee;
             $GLOBALS['claims'][$id]->shipping_order_id = self::$order_on_approve;
@@ -182,9 +190,9 @@ function last_call($name) { foreach (array_reverse($GLOBALS['calls']) as $c) if 
 
 echo "auth\n";
 GWARR_CP_API::routes();
-check('12 routes, every one behind the key check', count($GLOBALS['routes']) === 12
-    && count(array_filter($GLOBALS['routes'], function ($r) { return $r['permission_callback'] === ['GWARR_CP_API', 'authorized']; })) === 12);
-check('none of them listed in the public /wp-json index', count(array_filter($GLOBALS['routes'], function ($r) { return ($r['show_in_index'] ?? true) === false; })) === 12);
+check('13 routes, every one behind the key check', count($GLOBALS['routes']) === 13
+    && count(array_filter($GLOBALS['routes'], function ($r) { return $r['permission_callback'] === ['GWARR_CP_API', 'authorized']; })) === 13);
+check('none of them listed in the public /wp-json index', count(array_filter($GLOBALS['routes'], function ($r) { return ($r['show_in_index'] ?? true) === false; })) === 13);
 check('no fingerprint stored: refused even with a key', GWARR_CP_API::authorized(req([], ['X-GWARR-CP-Key' => 'k'])) === false);
 update_option('gwarr_cp_key_sha256', hash('sha256', 'right-key'));
 check('wrong key refused', GWARR_CP_API::authorized(req([], ['X-GWARR-CP-Key' => 'wrong'])) === false);
@@ -276,6 +284,27 @@ $r = GWARR_CP_API::run_charge_shipping(req(['id' => 6, 'shipping_fee' => '8']));
 check('shipping on an approved claim creates the order and emails the pay link', status_of($r) === 200 && last_call('set_fee')[2] === 8.0 && last_call('mail_approved'));
 $r = GWARR_CP_API::run_claim(req(['id' => 6]));
 check('a claim reads back with its photos', $r->data['data']['media'][0]['thumb'] === 'https://example.test/u/3-300.jpg');
+
+echo "free replacements\n";
+reset_state(); claim(30, 'submitted');
+$r = GWARR_CP_API::run_approve_claim(req(['id' => 30, 'stock_sku' => ' ASHEN18PM ']));
+check('no fee: a free order with the stock item picked, no warning', last_call('free_order') === ['free_order', 30, 'ASHEN18PM'] && !isset($r->data['warning']) && $r->data['data']['shippingFee'] === 0.0);
+reset_state(); claim(31, 'submitted');
+$r = GWARR_CP_API::run_approve_claim(req(['id' => 31, 'no_parcel' => true]));
+check('no parcel needed: approved, no order, no warning', status_of($r) === 200 && !last_call('free_order') && !isset($r->data['warning']));
+reset_state(); claim(32, 'submitted');
+check('a fee with no parcel is refused (400)', status_of(GWARR_CP_API::run_approve_claim(req(['id' => 32, 'no_parcel' => true, 'shipping_fee' => '8']))) === 400 && !last_call('claim_approve'));
+GWARR_Claims::$free_error = 'Woo is down';
+$r = GWARR_CP_API::run_approve_claim(req(['id' => 32]));
+check('a free order that failed still approves, and says there is no AWB yet', status_of($r) === 200 && strpos($r->data['warning'], 'Woo is down') !== false && strpos($r->data['warning'], 'AWB') !== false);
+check('trying it again reports the reason (422)', status_of(GWARR_CP_API::run_free_order(req(['id' => 32]))) === 422);
+GWARR_Claims::$free_error = '';
+$GLOBALS['calls'] = [];
+$r = GWARR_CP_API::run_free_order(req(['id' => 32, 'stock_sku' => 'X1']));
+check('the retry makes the order and emails nobody', status_of($r) === 200 && last_call('free_order')[2] === 'X1' && !last_call('mail_approved'));
+check('and never a second one (409)', status_of(GWARR_CP_API::run_free_order(req(['id' => 32]))) === 409);
+reset_state(); claim(33, 'submitted');
+check('a claim not approved yet gets none (409)', status_of(GWARR_CP_API::run_free_order(req(['id' => 33]))) === 409);
 
 echo "locks\n";
 reset_state(); reg(20, 'pending');
