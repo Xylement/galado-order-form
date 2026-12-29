@@ -27,6 +27,10 @@ class Order {
     public function add_item($i) { $this->items[] = $i; }
     public function add_order_note($n) { $GLOBALS['log'][] = $n; }
     public function save() {}
+    public function is_paid() { return $this->d['status'] === 'processing'; }
+    public function get_meta($k) { return ''; }
+    public function update_meta_data($k, $v) {}
+    public function get_items($t = '') { return []; }
     public function update_status($s, $n = '') { $this->d['status'] = $s; if ($s === 'processing') $GLOBALS['log'][] = 'linked before processing: ' . ($GLOBALS['row']->shipping_order_id === $this->id ? 'yes' : 'no'); }
     public function __call($n, $a) { if (strpos($n, 'set_') === 0) $this->d[substr($n, 4)] = $a[0]; elseif (strpos($n, 'get_') === 0) return $this->d[substr($n, 4)] ?? ''; }
 }
@@ -67,6 +71,19 @@ GWARR_Claims::approve(9, '', 8, ['stock_sku' => 'NAKEDAIR']);
 $o = reset($GLOBALS['orders']);
 check('a fee still waits for payment, with the stock item on it', $o->d['status'] === 'pending' && $o->d['total'] === 8.0 && $o->items[0]->meta['_gwarr_stock_sku'] === 'NAKEDAIR' && empty($o->d['date_paid']));
 check('and its customer emails are untouched', GWARR_Claims::free_order_customer_recipient('a@b.c', $o) === 'a@b.c');
+
+// Woo's own trigger comes right after ours, on the same status change.
+function WC() { return new class { public $session = 1; public $customer = 1; public $cart = 1; public function mailer() { return new class { public function get_emails() { return ['WC_Email_New_Order' => new class {
+    public function trigger($id, $o) { $to = GWARR_Claims::new_order_recipient('shop@example.test', $o); if ($to !== '') $GLOBALS['sent'][] = $to; }
+}]; } }; } }; }
+class GWARR_Email { public static function claim_notify_email() { return 'claims@example.test'; } }
+$GLOBALS['sent'] = [];
+fresh();
+GWARR_Claims::approve(9, '', 0);
+$o = reset($GLOBALS['orders']); $o->id = 901; $GLOBALS['orders'] = [901 => $o];
+GWARR_Claims::send_paid_notification(901);
+WC()->mailer()->get_emails()['WC_Email_New_Order']->trigger(901, $o);
+check('the store gets one New Order email, to both inboxes', $GLOBALS['sent'] === ['shop@example.test,claims@example.test']);
 
 foreach ([
     'Rose Reverie Phone Charm — N/A' => 'Rose Reverie Phone Charm',
