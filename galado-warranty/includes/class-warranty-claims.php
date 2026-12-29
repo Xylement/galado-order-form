@@ -852,6 +852,9 @@ class GWARR_Claims {
      * that path demonstrably skipped the email (order 404824, 16 Jul). This
      * is idempotent per order and defers to Woo when Woo already sent it.
      */
+    /** Orders whose New Order email this request already sent. */
+    private static $notified = [];
+
     public static function send_paid_notification($order_id) {
         try {
             $order = function_exists('wc_get_order') ? wc_get_order($order_id) : null;
@@ -894,6 +897,9 @@ class GWARR_Claims {
             }
             try {
                 $emails['WC_Email_New_Order']->trigger($order_id, $order);
+                // Woo's own trigger follows on the same status change, holding an
+                // order object from before this send: without this it mails twice.
+                self::$notified[(int) $order_id] = true;
             } catch (Throwable $e) {
                 // Surface the real failure ON THE ORDER (php error_log is not
                 // reachable on this host) with the exact file:line, so the
@@ -951,6 +957,9 @@ class GWARR_Claims {
         }
         if ('galado-warranty' !== $order->get_created_via()) {
             return $recipient;
+        }
+        if (!empty(self::$notified[(int) $order->get_id()])) {
+            return '';
         }
         $extra = class_exists('GWARR_Email') ? GWARR_Email::claim_notify_email() : '';
         if ($extra && false === stripos((string) $recipient, $extra)) {
