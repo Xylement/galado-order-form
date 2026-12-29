@@ -244,7 +244,8 @@ function gwarr_render_claim_admin_actions($row) {
                 <label>Replacement shipping fee (RM) <small>(optional)</small><br>
                     <input type="number" name="shipping_fee" min="0" step="0.01" placeholder="e.g. 8.00" style="width:120px;">
                 </label>
-                <p class="description" style="margin:4px 0 8px;max-width:280px;">If set, a pending WooCommerce order is created for the customer and the approval email includes a <strong>Pay shipping</strong> button. Leave blank for free shipping.</p>
+                <p class="description" style="margin:4px 0 8px;max-width:280px;">If set, a pending WooCommerce order is created for the customer and the approval email includes a <strong>Pay shipping</strong> button. Leave blank for free shipping: an RM 0 order is created, so it reaches the sheet and gets its AWB.</p>
+                <p><label><input type="checkbox" name="no_parcel" value="1"> No parcel needed (collected at the shop)</label></p>
                 <p><button type="submit" name="gwarr_claim_action" value="approve" class="button button-primary">Approve claim</button></p>
             </form>
 
@@ -347,7 +348,8 @@ function gwarr_handle_claim_admin_post() {
     }
 
     if ($action === 'approve') {
-        $result = GWARR_Claims::approve($claim_id, $note, $fee);
+        $no_parcel = !empty($_POST['no_parcel']) && $fee <= 0;
+        $result = GWARR_Claims::approve($claim_id, $note, $fee, ['no_parcel' => $no_parcel]);
         if (is_wp_error($result)) {
             return gwarr_admin_notice('error', 'Approval failed: ' . esc_html($result->get_error_message()));
         }
@@ -359,6 +361,10 @@ function gwarr_handle_claim_admin_post() {
             $msg .= !empty($result->shipping_order_id)
                 ? ' A RM ' . number_format($fee, 2) . ' shipping order (#' . (int) $result->shipping_order_id . ') was created with a pay link in the email.'
                 : ' <strong>Shipping fee set, but the WooCommerce order could not be created — the email has no pay button. Check the error log.</strong>';
+        } elseif (!$no_parcel) {
+            $msg .= !empty($result->shipping_order_id)
+                ? ' Free replacement order #' . (int) $result->shipping_order_id . ' was created.'
+                : ' <strong>The free replacement order could not be created: ' . esc_html(GWARR_Claims::last_order_error()) . '</strong>';
         }
         $msg .= $ok
             ? ' Approval email sent.'

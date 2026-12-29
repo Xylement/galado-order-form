@@ -304,8 +304,22 @@ class GWARR_Claims {
      * for that amount is created under the customer's account so they can pay
      * online (WooCommerce verifies the payment); the order id is stored on the
      * claim and the approval email links to it.
+     *
+     * Without a fee the replacement ships free, and still gets an order (v1.14.0,
+     * Clement 29 Dec 2026): RM 0, already Processing, so it reaches the Packing
+     * sheet and the orders page for its AWB like a paid one. $opts:
+     *   'no_parcel' true  nothing to send (collected at the shop): no order
+     *   'stock_sku'       CP's stock item for the replacement, see STOCK_META
      */
-    public static function approve($id, $admin_note = '', $shipping_fee = 0) {
+    public static function approve($id, $admin_note = '', $shipping_fee = 0, $opts = []) {
+        // Re-entrant: CP's API already holds this lock; wp-admin takes it here, so
+        // a double click cannot make two orders.
+        return GWARR_Lock::run('claim_' . (int) $id, function () use ($id, $admin_note, $shipping_fee, $opts) {
+            return self::approve_locked($id, $admin_note, $shipping_fee, $opts);
+        });
+    }
+
+    private static function approve_locked($id, $admin_note, $shipping_fee, $opts) {
         global $wpdb;
 
         $claim = self::find($id);
@@ -320,9 +334,13 @@ class GWARR_Claims {
             GWARR_DB::mark_claimed((int) $claim->warranty_id);
         }
 
+        if (!empty($claim->shipping_order_id)) {
+            return $updated; // already has its order: never a second one
+        }
         $fee = round((float) $shipping_fee, 2);
+        $sku = (string) ($opts['stock_sku'] ?? '');
         if ($fee > 0) {
-            $order_id = self::create_shipping_order($claim, $fee);
+            $order_id = self::create_shipping_order($claim, $fee, $sku);
             $wpdb->update(
                 self::table(),
                 ['shipping_fee' => $fee, 'shipping_order_id' => $order_id ?: null],
@@ -331,9 +349,76 @@ class GWARR_Claims {
                 ['%d']
             );
             $updated = self::find($id);
+        } elseif (empty($opts['no_parcel'])) {
+            self::create_free_order($claim, $sku); // a failure is in last_order_error()
+            $updated = self::find($id);
         }
 
         return $updated;
+    }
+
+    /**
+     * The RM 0 order for a replacement that ships free. The claim is linked
+     * before the order turns Processing, because that is when the store's New
+     * Order email goes out and it looks the claim up. Returns the order id, or
+     * 0 with last_order_error() set.
+     */
+    public static function create_free_order($claim, $stock_sku = '') {
+        global $wpdb;
+        $order_id = self::create_shipping_order($claim, 0, $stock_sku);
+        if (!$order_id) {
+            return 0;
+        }
+        $wpdb->update(
+            self::table(),
+            ['shipping_fee' => 0, 'shipping_order_id' => $order_id],
+            ['id' => (int) $claim->id],
+            ['%f', '%d'],
+            ['%d']
+        );
+        try {
+            $order = wc_get_order($order_id);
+            $order->set_date_paid(time());
+            $order->update_status('processing', 'Free warranty replacement, nothing to pay.');
+        } catch (\Throwable $e) {
+            self::$last_order_error = 'Order #' . $order_id . ' was made but is not Processing yet: ' . $e->getMessage();
+            error_log('[galado-warranty] free order ' . $order_id . ': ' . $e->getMessage());
+        }
+        return $order_id;
+    }
+
+    /** Our RM 0 orders. */
+    public static function is_free_order($order) {
+        return is_object($order) && method_exists($order, 'get_created_via')
+            && 'galado-warranty' === $order->get_created_via() && (float) $order->get_total() <= 0;
+    }
+
+    /**
+     * A free replacement sends the customer the claim's approval email only: no
+     * "thanks for your RM 0 order" beside it. The shipped email still goes.
+     */
+    public static function free_order_customer_recipient($recipient, $order = null) {
+        return self::is_free_order($order) ? '' : $recipient;
+    }
+
+    /**
+     * What the order line is called, which is what staff pack from. "Product —
+     * variation" has one spaced em dash (the sheet's reader splits on it); a
+     * website name's last " - " becomes one when a device model follows, and an
+     * empty "— N/A" goes.
+     */
+    public static function order_line_label($label) {
+        $label = trim(preg_replace('/\s+/u', ' ', (string) $label));
+        $label = preg_replace('/\s+—\s+N\/A$/u', '', $label);
+        if ($label === '' || strpos($label, ' — ') !== false) {
+            return $label;
+        }
+        $head = preg_split('/\s\(/u', $label, 2)[0]; // the options in brackets can hold dashes of their own
+        $at   = strrpos($head, ' - ');
+        if ($at === false || !preg_match('/\b(?:iPhone|Samsung|Galaxy|Pixel|AirPods|MacBook|Apple Watch|iPad)\b/i', substr($head, $at + 3))) {
+            return $label;
+        }
+        return substr($label, 0, $at) . ' — ' . substr($label, $at + 3);
     }
 
     /**
@@ -433,7 +518,10 @@ class GWARR_Claims {
         }
     }
 
-    private static function create_shipping_order($claim, $fee) {
+    /** Hidden line meta: CP's stock SKU of the item sent, so the orders app takes it off the count. */
+    const STOCK_META = '_gwarr_stock_sku';
+
+    private static function create_shipping_order($claim, $fee, $stock_sku = '') {
         self::$last_order_error = '';
         if (!function_exists('wc_create_order')) {
             self::$last_order_error = 'WooCommerce is not active.';
@@ -461,7 +549,7 @@ class GWARR_Claims {
             }
 
             $user  = get_userdata((int) $claim->user_id);
-            $label = !empty($claim->item_label) ? (string) $claim->item_label : 'warranty replacement';
+            $label = self::order_line_label($claim->item_label ?? '') ?: 'warranty replacement';
 
             $order = wc_create_order(['customer_id' => (int) $claim->user_id]);
             if (is_wp_error($order)) {
@@ -488,6 +576,9 @@ class GWARR_Claims {
             $line->set_total((string) $fee);
             $line->set_subtotal_tax(0);
             $line->set_total_tax(0);
+            if ((string) $stock_sku !== '') {
+                $line->add_meta_data(self::STOCK_META, (string) $stock_sku, true);
+            }
             $order->add_item($line);
 
             // Populate billing details so Malaysian payment gateways (FPX online
@@ -542,7 +633,7 @@ class GWARR_Claims {
             }
 
             $order->set_created_via('galado-warranty');
-            $order->add_order_note('Auto-created for warranty claim #' . (int) $claim->id . ' (replacement shipping fee).');
+            $order->add_order_note('Auto-created for warranty claim #' . (int) $claim->id . ' (' . ($fee > 0 ? 'replacement shipping fee' : 'free replacement') . ').');
 
             // Set the total directly instead of calculate_totals(): the fee is a
             // fixed, tax-free amount, and calculate_totals() runs WooCommerce's
@@ -550,7 +641,7 @@ class GWARR_Claims {
             // ("Call to a member function get() on null").
             $order->set_cart_tax(0);
             $order->set_total((float) $fee);
-            $order->update_status('pending', 'Awaiting warranty-replacement shipping payment.');
+            $order->update_status('pending', $fee > 0 ? 'Awaiting warranty-replacement shipping payment.' : '');
             $order->save();
 
             $oid = (int) $order->get_id();
@@ -725,13 +816,17 @@ class GWARR_Claims {
         // Phone shown here only if the order itself is missing one (legacy claims).
         $phone = (empty($order->get_billing_phone()) && !empty($claim->delivery_phone)) ? (string) $claim->delivery_phone : '';
 
+        $why = self::is_free_order($order)
+            ? 'This is a free warranty replacement. Deliver to the shipping address in this email.'
+            : 'This order is the replacement-shipping fee. Deliver to the shipping address in this email.';
+
         if ($plain_text) {
             echo "\n==== GALADO WARRANTY CLAIM ====\n";
             echo 'Claim: #' . (int) $claim->id . "\n";
             if ($item !== '')   echo 'Item: ' . wp_strip_all_tags($item) . "\n";
             if ($origin !== '') echo 'Original order: ' . wp_strip_all_tags($origin) . "\n";
             if ($phone !== '')  echo 'Phone: ' . $phone . "\n";
-            echo "This order is the replacement-shipping fee. Deliver to the shipping address in this email.\n\n";
+            echo $why . "\n\n";
             return;
         }
 
@@ -746,7 +841,7 @@ class GWARR_Claims {
         if ($phone !== '') {
             echo 'Phone: <strong>' . esc_html($phone) . '</strong><br>';
         }
-        echo '<span style="color:#4a4a4a;">This order is the replacement-shipping fee. Deliver to the shipping address in this email.</span>';
+        echo '<span style="color:#4a4a4a;">' . esc_html($why) . '</span>';
         echo '</div>';
     }
 
@@ -810,7 +905,7 @@ class GWARR_Claims {
 
             $order->update_meta_data('_gwarr_paid_email_sent', current_time('mysql'));
             $order->save();
-            $order->add_order_note('Warranty shipping fee paid: New Order email sent to the store inbox and ' . GWARR_Email::claim_notify_email() . '.');
+            $order->add_order_note((self::is_free_order($order) ? 'Free warranty replacement' : 'Warranty shipping fee paid') . ': New Order email sent to the store inbox and ' . GWARR_Email::claim_notify_email() . '.');
         } catch (Throwable $e) {
             error_log('[galado-warranty] paid notification for order ' . $order_id . ' failed: ' . $e->getMessage());
             if (!empty($order)) {

@@ -47,6 +47,7 @@ class GWARR_CP_API {
             ["/cp/claims/{$id}/decline", 'POST', 'decline_claim'],
             ["/cp/claims/{$id}/resend", 'POST', 'resend_claim'],
             ["/cp/claims/{$id}/shipping", 'POST', 'charge_shipping'],
+            ["/cp/claims/{$id}/free-order", 'POST', 'free_order'],
         ];
         foreach ($routes as $r) {
             register_rest_route(self::NS, $r[0], [
@@ -271,7 +272,13 @@ class GWARR_CP_API {
         }
         // The customer reads this note in the approval email.
         $note = mb_substr(sanitize_textarea_field((string) $req->get_param('note')), 0, 1000);
-        return GWARR_Lock::run('claim_' . $id, function () use ($id, $fee, $note) {
+        // Nothing to send (collected at the shop): approved with no order at all.
+        $no_parcel = in_array($req->get_param('no_parcel'), [true, 1, '1', 'true'], true);
+        if ($no_parcel && $fee > 0) {
+            return self::error('gwarr_no_parcel_fee', 'A shipping fee needs a parcel. Leave the fee empty, or untick "No parcel needed".', 400);
+        }
+        $sku = self::stock_sku_param($req);
+        return GWARR_Lock::run('claim_' . $id, function () use ($id, $fee, $note, $no_parcel, $sku) {
             $claim = GWARR_Claims::find($id);
             if (!$claim) {
                 return self::error('gwarr_claim_not_found', 'Claim not found.', 404);
@@ -279,7 +286,7 @@ class GWARR_CP_API {
             if ($claim->status !== 'submitted') {
                 return self::error('gwarr_claim_resolved', 'This claim was already ' . ($claim->status === 'approved' ? 'approved' : 'declined') . '.', 409);
             }
-            $result = GWARR_Claims::approve($id, $note, $fee);
+            $result = GWARR_Claims::approve($id, $note, $fee, ['no_parcel' => $no_parcel, 'stock_sku' => $sku]);
             if (is_wp_error($result)) {
                 return self::fail($result, 422);
             }
@@ -287,6 +294,9 @@ class GWARR_CP_API {
             if ($fee > 0 && empty($result->shipping_order_id)) {
                 $why     = GWARR_Claims::last_order_error();
                 $warning = 'The claim is approved, but the shipping order could not be created' . ($why ? ' (' . $why . ')' : '') . ', so the email has no pay button. Use "Charge shipping" to try again.';
+            } elseif ($fee <= 0 && !$no_parcel && (empty($result->shipping_order_id) || GWARR_Claims::last_order_error() !== '')) {
+                $why     = GWARR_Claims::last_order_error();
+                $warning = 'The claim is approved, but its free replacement order is not ready' . ($why ? ' (' . $why . ')' : '') . ', so there is no sheet row or AWB yet.' . (empty($result->shipping_order_id) ? ' Use "Create the free order" to try again.' : ' Set that order to Processing in WooCommerce.');
             }
             $sent = self::send_claim_email('approved', $id);
             return self::ok(self::claim_view(self::claim_row($id), true), $sent, $warning);
@@ -358,7 +368,30 @@ class GWARR_CP_API {
         });
     }
 
+    /** An approved claim that has no order: makes its RM 0 one. No email, the customer already has the approval. */
+    public static function free_order($req) {
+        $id  = (int) $req['id'];
+        $sku = self::stock_sku_param($req);
+        return GWARR_Lock::run('claim_' . $id, function () use ($id, $sku) {
+            $claim = GWARR_Claims::find($id);
+            if (!$claim || $claim->status !== 'approved') {
+                return self::error('gwarr_claim_not_approved', 'Only an approved claim gets a replacement order.', 409);
+            }
+            if (!empty($claim->shipping_order_id)) {
+                return self::error('gwarr_has_order', 'This claim already has order #' . (int) $claim->shipping_order_id . '.', 409);
+            }
+            if (!GWARR_Claims::create_free_order($claim, $sku)) {
+                return self::error('gwarr_order_failed', 'The order could not be created: ' . (GWARR_Claims::last_order_error() ?: 'no reason given') . '.', 422);
+            }
+            return self::ok(self::claim_view(self::claim_row($id), true), null, GWARR_Claims::last_order_error());
+        });
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private static function stock_sku_param($req) {
+        return mb_substr(sanitize_text_field((string) $req->get_param('stock_sku')), 0, 100);
+    }
 
     /** Sends the approved/declined email for a claim and records the result the way the admin screen does. */
     private static function send_claim_email($kind, $claim_id) {
