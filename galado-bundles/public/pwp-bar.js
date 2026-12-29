@@ -65,7 +65,8 @@
         promised: pwp ? ap : (own > 0 ? own : ap),
         pwp: pwp,
         tier_key: String(item.tier_key || ''),
-        tiers: item.tiers || null
+        tiers: item.tiers || null,
+        tier_self: !!item.tier_self
       };
       stage.push(entry);
       render();
@@ -100,7 +101,7 @@
     for (var j = 0; j < stage.length; j++) {
       var s = stage[j];
       if (s.type !== 'addon' || !s.tier_key || !s.tiers) continue;
-      var g = groups[s.tier_key] = groups[s.tier_key] || { own: 0, n: 0, tiers: s.tiers };
+      var g = groups[s.tier_key] = groups[s.tier_key] || { own: s.tier_self ? (casePrice || 0) : 0, n: s.tier_self ? 1 : 0, tiers: s.tiers };
       g.own += s.own;
       g.n += 1;
     }
