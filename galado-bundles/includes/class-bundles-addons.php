@@ -449,7 +449,14 @@ class GALADO_Bundles_Addons {
             if ($items) {
                 $entry = ['slug' => $group['slug'], 'title' => $group['title'], 'items' => $items, 'position' => ($group['position'] ?? 'after')];
                 $tiers_map = self::shelf_tiers();
-                if (isset($tiers_map[$group['slug']])) $entry['tiers'] = $tiers_map[$group['slug']];
+                if (isset($tiers_map[$group['slug']])) {
+                    $entry['tiers'] = $tiers_map[$group['slug']];
+                    // The page's own product is on this shelf (a clip-on's own page): the basket
+                    // counts it towards the tier, so the page must count it too.
+                    if (in_array((int) $product->get_id(), array_map('intval', wp_list_pluck($group['items'], 'product_id')), true)) {
+                        $entry['self'] = ['thumb' => wp_get_attachment_image_url($product->get_image_id(), 'woocommerce_thumbnail') ?: ''];
+                    }
+                }
                 $out[] = $entry;
             }
         }

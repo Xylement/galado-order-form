@@ -171,7 +171,8 @@
       }
       function renderTier() {
         if (!tierBox) return;
-        var n = open.picked.length;
+        var self = group.self ? 1 : 0; // the page's own clip-on counts towards the tier
+        var n = open.picked.length + self;
         var cur = 0, next = null;
         for (var ti = 0; ti < tiers.length; ti++) {
           if (n >= tiers[ti][0]) cur = tiers[ti][1];
@@ -193,7 +194,7 @@
         var show = Math.max(target, Math.min(n, tiers[tiers.length - 1][0]));
         for (var si = 0; si < show; si++) {
           if (si < n) {
-            var o3 = optById(item, open.picked[si]);
+            var o3 = si < self ? group.self : optById(item, open.picked[si - self]);
             var slot = document.createElement('span');
             slot.className = 'gld-tier__slot';
             if (o3 && o3.thumb) {
@@ -272,7 +273,7 @@
                 product_id: id, variation_id: 0,
                 name: item.name + (o2 ? ' (' + o2.label + ')' : ''),
                 own: o2 ? o2.price : item.price, addon_price: 0, circle: String(item.key),
-                tier_key: group.tiers ? group.slug : '', tiers: group.tiers || null
+                tier_key: group.tiers ? group.slug : '', tiers: group.tiers || null, tier_self: !!group.self
               });
             });
             if (section.__close) section.__close();
