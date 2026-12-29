@@ -90,7 +90,12 @@ class GALADO_Bundles_App {
      *     ['kind' => 'addon', 'product_id' => N, 'variation_id' => N|0, 'qty' => N],
      *   ],
      *   'claimed' => [circle_key, ...],   // circles already bought in this cart
+     *   'count_anchor' => true,           // a clip-on's own page (page shelf has `self`), app 1.0.27+
      * ]
+     *
+     * `count_anchor`: an anchor that is itself on a tiered shelf counts towards the tier and
+     * gets its percentage (`tier_pct` on its line), as in the website basket. Older apps do not
+     * send it and show the anchor at full price, so without it nothing changes.
      *
      * `claimed` is how a stateless quote honours the web's once-per-circle
      * rule: the cart engine can read WC()->cart for an existing claim, we
@@ -147,6 +152,9 @@ class GALADO_Bundles_App {
             if ('' !== $c) $claimed[$c] = true;
         }
         $shelf_lines = [];      // shelf slug => [line indexes] for tier pass
+        if (rest_sanitize_boolean($body['count_anchor'] ?? false)) {
+            foreach (GALADO_Bundles_Addons::tiered_shelves_of($apid) as $shelf) $shelf_lines[$shelf][] = 0;
+        }
 
         foreach ($picks as $pick) {
             if (!is_array($pick)) continue;
