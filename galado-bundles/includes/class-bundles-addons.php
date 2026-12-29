@@ -95,6 +95,17 @@ class GALADO_Bundles_Addons {
         ]);
     }
 
+    /** Slugs of the live tiered shelves this product is a member of (the same test tier_state() makes). */
+    public static function tiered_shelves_of($product_id) {
+        $out = [];
+        foreach (array_keys(self::shelf_tiers()) as $slug) {
+            $desc = GALADO_Bundles_Data::get($slug);
+            if (!$desc || empty($desc['addon_group']) || 'publish' !== ($desc['status'] ?? '')) continue;
+            if (in_array((int) $product_id, array_map('intval', wp_list_pluck($desc['items'], 'product_id')), true)) $out[] = $slug;
+        }
+        return $out;
+    }
+
     /** Per-request tier verdicts: [slug => ['pct', 'count', 'members' => [pid => true]]].
      * Member lines are counted untagged-only: a line already on a PWP
      * override never double-dips into a tier. */
