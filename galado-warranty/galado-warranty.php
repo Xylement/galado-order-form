@@ -3,7 +3,7 @@
  * Plugin Name: GALADO Warranty Registration
  * Plugin URI: https://galado.com.my
  * Description: Lets marketplace customers (Shopee, Lazada, TikTok, WhatsApp, social) register their purchase to extend warranty from 1 month to 6 months. Captures their contact info, subscribes them to Klaviyo marketing, and rewards them with a welcome coupon for future direct-website orders.
- * Version: 1.14.2
+ * Version: 1.14.3
  * Author: GALADO
  * Author URI: https://galado.com.my
  * License: GPL v2 or later
@@ -15,7 +15,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('GWARR_VERSION', '1.14.2');
+define('GWARR_VERSION', '1.14.3');
 define('GWARR_PATH', plugin_dir_path(__FILE__));
 define('GWARR_URL', plugin_dir_url(__FILE__));
 define('GWARR_TABLE', 'galado_warranties');
@@ -460,6 +460,7 @@ add_action('plugins_loaded', function () {
         require_once GWARR_PATH . 'includes/class-warranty-orders.php';
         require_once GWARR_PATH . 'includes/class-warranty-claims.php';
         require_once GWARR_PATH . 'includes/class-warranty-photo-match.php';
+        require_once GWARR_PATH . 'includes/class-warranty-private-files.php';
         require_once GWARR_PATH . 'includes/class-warranty-diagnostics.php';
         require_once GWARR_PATH . 'public/register-shortcode.php';
         require_once GWARR_PATH . 'public/my-warranties.php';
@@ -483,6 +484,7 @@ add_action('plugins_loaded', function () {
         // Repeat-photo check on claims (v1.13.0): fingerprints older claim
         // files in the background; new claims are fingerprinted on submit.
         GWARR_Photo_Match::init();
+        GWARR_Private_Files::init();
         if (get_option('gwarr_photo_fp_backfilled') !== GWARR_VERSION) {
             GWARR_Photo_Match::schedule_backfill();
             update_option('gwarr_photo_fp_backfilled', GWARR_VERSION, false);
