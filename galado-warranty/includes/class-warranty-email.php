@@ -250,7 +250,7 @@ class GWARR_Email {
         return self::send($user->user_email, $m['subject'], $m['html']);
     }
 
-    /** Staff asked for one more photo (class-warranty-more-photos.php). $link opens the upload page without a login. */
+    /** Staff asked for a live video (class-warranty-more-photos.php). $link opens the upload page without a login. */
     public static function send_claim_more_photos($claim, $link, $note = '') {
         $user     = get_userdata((int) $claim->user_id);
         $warranty = class_exists('GWARR_DB') ? GWARR_DB::find((int) $claim->warranty_id) : null;
@@ -466,17 +466,17 @@ class GWARR_Email {
             $cta_l = 'Go to my warranties';
         } elseif ($state === 'photo') {
             $num     = (int) ($ctx['claim_id'] ?? 0);
-            $subject = 'One more photo for your warranty claim';
-            $pre     = 'We need one new photo to finish checking your claim.';
+            $subject = 'One quick video for your warranty claim';
+            $pre     = 'A few seconds of video and we can finish checking your claim.';
             $eyebrow = 'Claim #' . $num;
-            $head    = 'One quick photo, ' . $name . '.';
-            $inner   = self::bp('Thanks for your warranty claim. We need one new photo or a short video of the damage to finish checking it.')
-                     . self::bcallout('neutral', '1. Write <strong style="color:#111111;">' . $num . '</strong> on a piece of paper.<br>2. Put it beside the damage.<br>3. Take a photo or video that shows both.')
+            $head    = 'One quick video, ' . $name . '.';
+            $inner   = self::bp('Thanks for your warranty claim. To finish checking it, we need a few seconds of video showing the damage.')
+                     . self::bcallout('neutral', '1. Write <strong style="color:#111111;">' . $num . '</strong> on a piece of paper.<br>2. Put it beside the damage.<br>3. Tap the button and film both with your phone.')
                      . ($note !== '' ? self::bcallout('neutral', $note) : '')
                      . self::bmeta($meta);
-            $cta_l     = 'Send my photo';
+            $cta_l     = 'Film it now';
             $cta_u     = (string) ($ctx['photo_url'] ?? $url);
-            $secondary = 'No login needed. You can also just reply to this email with the photo.';
+            $secondary = 'Open this on your phone. No login needed, and it takes about a minute.';
         } else { // received
             $subject = 'We\'ve received your warranty claim';
             $pre     = 'We\'ve received your GALADO warranty claim.';

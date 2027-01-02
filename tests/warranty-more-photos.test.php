@@ -20,6 +20,7 @@ function is_wp_error($x) { return $x instanceof WP_Error; }
 function wp_json_encode($v) { return json_encode($v); }
 function trailingslashit($s) { return rtrim($s, '/') . '/'; }
 function get_bloginfo($x) { return 'GALADO'; }
+function get_post_mime_type($id) { return $id >= 70 ? 'video/mp4' : 'image/jpeg'; }
 function wp_delete_attachment($id, $f) { $GLOBALS['deleted'][] = $id; }
 function get_userdata($id) { return (object) ['ID' => $id, 'first_name' => 'Aina <b>', 'display_name' => 'Aina', 'user_email' => 'aina@example.test', 'user_login' => 'aina']; }
 function wp_mail($to, $s, $b, $h) { $GLOBALS['mail'][] = compact('to', 's', 'b'); return $GLOBALS['mail_ok']; }
@@ -60,7 +61,7 @@ check('nothing asked: CP sees nothing', GWARR_More_Photos::view(125) === null);
 check('asks', GWARR_More_Photos::ask($c, 'Please show the <clasp>.') === true);
 $m = $GLOBALS['mail'][0];
 $s = GWARR_More_Photos::state(125);
-check('one email, to the customer', count($GLOBALS['mail']) === 1 && $m['to'] === 'aina@example.test' && $m['s'] === 'One more photo for your warranty claim');
+check('one email, to the customer', count($GLOBALS['mail']) === 1 && $m['to'] === 'aina@example.test' && $m['s'] === 'One quick video for your warranty claim');
 check('it carries the claim number and the link', strpos($m['b'], '>125</strong>') !== false && strpos($m['b'], 'gwarr_photo=125') !== false && strpos($m['b'], $s['token']) !== false);
 check('names and the staff note are escaped', strpos($m['b'], '<clasp>') === false && strpos($m['b'], 'Aina <b>') === false && strpos($m['b'], '&lt;clasp&gt;') !== false);
 check('no long dash, and no accusation', !preg_match('/\x{2014}|\x{2013}|\bAI\b|fake|fraud|suspicious/iu', strip_tags($m['b'])));
@@ -100,9 +101,21 @@ GWARR_Claims::$rows[125]->status = 'approved';
 check('a closed claim takes nothing', $code(private_call('receive', GWARR_Claims::find(125))) === 'gwarr_claim_closed' && $code(GWARR_More_Photos::add(125, [60])) === 'gwarr_claim_closed');
 GWARR_Claims::$rows[125]->status = 'submitted';
 
+echo "Filmed live or a file\n";
+$c12 = claimRow(12); GWARR_More_Photos::ask($c12); $p12 = GWARR_More_Photos::state(12)['prompt'];
+$GLOBALS['upload'] = [70]; $_POST = ['how' => 'live'];
+private_call('receive', GWARR_Claims::find(12));
+check('a live film is marked, with what was asked', GWARR_More_Photos::view(12)['live'] === [['mediaId' => 70, 'asked' => GWARR_More_Photos::PROMPTS[$p12][1]]]);
+$GLOBALS['upload'] = [71]; $_POST = [];
+private_call('receive', GWARR_Claims::find(12));
+$GLOBALS['upload'] = [45]; $_POST = ['how' => 'live'];
+private_call('receive', GWARR_Claims::find(12));
+check('a chosen file and a photo never are', count(GWARR_More_Photos::view(12)['live']) === 1 && GWARR_More_Photos::view(12)['mediaIds'] === [70, 71, 45]);
+$_POST = [];
+
 echo "The page\n";
 $ask = html('render', GWARR_Claims::find(10), GWARR_More_Photos::state(10), '');
-check('shows the number and opens the camera', strpos($ask, '<b class="num">10</b>') !== false && strpos($ask, 'capture="environment"') !== false);
+check('shows the number and opens the camera', strpos($ask, '<b class="num">10</b>') !== false && strpos($ask, 'Open my camera') !== false && strpos($ask, 'data-prompt="Now ') !== false);
 check('holds no customer details, and the item is escaped', strpos($ask, 'aina@') === false && strpos($ask, 'Aina') === false && strpos($ask, '<i>') === false);
 $got = html('render', GWARR_Claims::find(125), GWARR_More_Photos::state(125), '');
 check('says thank you after', strpos($got, 'Thank you, we have it') !== false);

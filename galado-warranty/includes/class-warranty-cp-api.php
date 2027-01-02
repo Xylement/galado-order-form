@@ -46,7 +46,7 @@ class GWARR_CP_API {
             ["/cp/claims/{$id}/approve", 'POST', 'approve_claim'],
             ["/cp/claims/{$id}/decline", 'POST', 'decline_claim'],
             ["/cp/claims/{$id}/resend", 'POST', 'resend_claim'],
-            ["/cp/claims/{$id}/ask-photo", 'POST', 'ask_photo'],
+            ["/cp/claims/{$id}/ask-video", 'POST', 'ask_video'],
             ["/cp/claims/{$id}/shipping", 'POST', 'charge_shipping'],
             ["/cp/claims/{$id}/free-order", 'POST', 'free_order'],
         ];
@@ -328,8 +328,8 @@ class GWARR_CP_API {
         });
     }
 
-    /** One email asking for a new photo beside the claim number (class-warranty-more-photos.php). Staff press it; nothing else does. */
-    public static function ask_photo($req) {
+    /** One email asking for a few seconds of live video beside the claim number (class-warranty-more-photos.php). Staff press it; nothing else does. */
+    public static function ask_video($req) {
         $id   = (int) $req['id'];
         $note = mb_substr(sanitize_textarea_field((string) $req->get_param('note')), 0, 300);
         return GWARR_Lock::run('claim_' . $id, function () use ($id, $note) {
