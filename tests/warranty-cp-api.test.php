@@ -190,9 +190,9 @@ function last_call($name) { foreach (array_reverse($GLOBALS['calls']) as $c) if 
 
 echo "auth\n";
 GWARR_CP_API::routes();
-check('13 routes, every one behind the key check', count($GLOBALS['routes']) === 13
-    && count(array_filter($GLOBALS['routes'], function ($r) { return $r['permission_callback'] === ['GWARR_CP_API', 'authorized']; })) === 13);
-check('none of them listed in the public /wp-json index', count(array_filter($GLOBALS['routes'], function ($r) { return ($r['show_in_index'] ?? true) === false; })) === 13);
+check('14 routes, every one behind the key check', count($GLOBALS['routes']) === 14
+    && count(array_filter($GLOBALS['routes'], function ($r) { return $r['permission_callback'] === ['GWARR_CP_API', 'authorized']; })) === 14);
+check('none of them listed in the public /wp-json index', count(array_filter($GLOBALS['routes'], function ($r) { return ($r['show_in_index'] ?? true) === false; })) === 14);
 check('no fingerprint stored: refused even with a key', GWARR_CP_API::authorized(req([], ['X-GWARR-CP-Key' => 'k'])) === false);
 update_option('gwarr_cp_key_sha256', hash('sha256', 'right-key'));
 check('wrong key refused', GWARR_CP_API::authorized(req([], ['X-GWARR-CP-Key' => 'wrong'])) === false);

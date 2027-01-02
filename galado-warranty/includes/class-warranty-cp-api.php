@@ -46,6 +46,7 @@ class GWARR_CP_API {
             ["/cp/claims/{$id}/approve", 'POST', 'approve_claim'],
             ["/cp/claims/{$id}/decline", 'POST', 'decline_claim'],
             ["/cp/claims/{$id}/resend", 'POST', 'resend_claim'],
+            ["/cp/claims/{$id}/ask-photo", 'POST', 'ask_photo'],
             ["/cp/claims/{$id}/shipping", 'POST', 'charge_shipping'],
             ["/cp/claims/{$id}/free-order", 'POST', 'free_order'],
         ];
@@ -327,6 +328,23 @@ class GWARR_CP_API {
         });
     }
 
+    /** One email asking for a new photo beside the claim number (class-warranty-more-photos.php). Staff press it; nothing else does. */
+    public static function ask_photo($req) {
+        $id   = (int) $req['id'];
+        $note = mb_substr(sanitize_textarea_field((string) $req->get_param('note')), 0, 300);
+        return GWARR_Lock::run('claim_' . $id, function () use ($id, $note) {
+            $claim = GWARR_Claims::find($id);
+            if (!$claim) {
+                return self::error('gwarr_claim_not_found', 'Claim not found.', 404);
+            }
+            $asked = GWARR_More_Photos::ask($claim, $note);
+            if (is_wp_error($asked)) {
+                return self::fail($asked, 422);
+            }
+            return self::ok(self::claim_view(self::claim_row($id), true), true);
+        });
+    }
+
     public static function resend_claim($req) {
         $claim = GWARR_Claims::find((int) $req['id']);
         if (!$claim || $claim->status !== 'approved') {
@@ -470,6 +488,7 @@ class GWARR_CP_API {
             'resolvedAt'    => !empty($c->resolved_at) ? (string) $c->resolved_at : null,
             'createdAt'     => (string) $c->created_at,
             'mediaCount'    => count(GWARR_Claims::media_ids($c)),
+            'morePhotos'    => class_exists('GWARR_More_Photos') ? GWARR_More_Photos::view((int) $c->id) : null,
             'photoMatchCount' => class_exists('GWARR_Photo_Match') ? count(GWARR_Photo_Match::matches($c)) : 0,
         ];
         if (!$full) {

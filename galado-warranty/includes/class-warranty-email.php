@@ -16,8 +16,8 @@ if (!defined('ABSPATH')) exit;
 
 class GWARR_Email {
 
-    /** Hosted galado wordmark (transparent PNG on the Klaviyo CDN, 360px 2x). */
-    const WORDMARK = 'https://d3k81ch9hvuctc.cloudfront.net/company/SyPuBG/images/e6350915-daf0-4a66-9a94-ace488455a07.png';
+    /** Hosted galado wordmark (the Klaviyo CDN one answers 403 since GALADO left it). */
+    const WORDMARK = 'https://club.galado.com.my/brand/wordmark-v2.png';
 
     private static function afont() { return "'Archivo','Arial Black','Helvetica Neue',Arial,sans-serif"; }
     private static function bfont() { return "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"; }
@@ -250,6 +250,18 @@ class GWARR_Email {
         return self::send($user->user_email, $m['subject'], $m['html']);
     }
 
+    /** Staff asked for one more photo (class-warranty-more-photos.php). $link opens the upload page without a login. */
+    public static function send_claim_more_photos($claim, $link, $note = '') {
+        $user     = get_userdata((int) $claim->user_id);
+        $warranty = class_exists('GWARR_DB') ? GWARR_DB::find((int) $claim->warranty_id) : null;
+        if (!$user) return false;
+        $ctx = self::claim_ctx($user, $warranty, $claim, $note !== '' ? nl2br(esc_html($note)) : '');
+        $ctx['photo_url'] = $link;
+        $ctx['claim_id']  = (int) $claim->id;
+        $m = self::render_claim_email('photo', $ctx);
+        return self::send($user->user_email, $m['subject'], $m['html']);
+    }
+
     public static function send_claim_rejected($claim) {
         $user     = get_userdata((int) $claim->user_id);
         $warranty = class_exists('GWARR_DB') ? GWARR_DB::find((int) $claim->warranty_id) : null;
@@ -452,6 +464,19 @@ class GWARR_Email {
                      . ($note !== '' ? self::bcallout('red', '<strong style="color:#B80023;">Reason:</strong> ' . $note) : '')
                      . self::bp('Have more details or photos? Reply to this email, or submit a new claim from My Warranties.');
             $cta_l = 'Go to my warranties';
+        } elseif ($state === 'photo') {
+            $num     = (int) ($ctx['claim_id'] ?? 0);
+            $subject = 'One more photo for your warranty claim';
+            $pre     = 'We need one new photo to finish checking your claim.';
+            $eyebrow = 'Claim #' . $num;
+            $head    = 'One quick photo, ' . $name . '.';
+            $inner   = self::bp('Thanks for your warranty claim. We need one new photo or a short video of the damage to finish checking it.')
+                     . self::bcallout('neutral', '1. Write <strong style="color:#111111;">' . $num . '</strong> on a piece of paper.<br>2. Put it beside the damage.<br>3. Take a photo or video that shows both.')
+                     . ($note !== '' ? self::bcallout('neutral', $note) : '')
+                     . self::bmeta($meta);
+            $cta_l     = 'Send my photo';
+            $cta_u     = (string) ($ctx['photo_url'] ?? $url);
+            $secondary = 'No login needed. You can also just reply to this email with the photo.';
         } else { // received
             $subject = 'We\'ve received your warranty claim';
             $pre     = 'We\'ve received your GALADO warranty claim.';
