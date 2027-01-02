@@ -18,7 +18,7 @@ class GWARR_Private_Files {
 
     public static function init() {
         add_filter('rest_attachment_query', [__CLASS__, 'hide_from_list'], 99);
-        add_filter('rest_prepare_attachment', [__CLASS__, 'hide_one'], 99, 2);
+        add_filter('rest_request_before_callbacks', [__CLASS__, 'hide_one'], 99, 3);
         add_action('template_redirect', [__CLASS__, 'hide_page'], 1);
     }
 
@@ -43,8 +43,10 @@ class GWARR_Private_Files {
         return $args;
     }
 
-    public static function hide_one($response, $post) {
-        if (self::staff() || !self::is_claim_file($post->ID)) return $response;
+    /** Before the media route runs: its own code cannot take an error from a later filter. */
+    public static function hide_one($response, $handler, $request) {
+        if (!preg_match('#^/wp/v2/media/(\d+)#', (string) $request->get_route(), $m)) return $response;
+        if (self::staff() || !self::is_claim_file((int) $m[1])) return $response;
         return new WP_Error('rest_post_invalid_id', 'Invalid post ID.', ['status' => 404]);
     }
 
