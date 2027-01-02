@@ -19,6 +19,8 @@ class GWARR_Photo_Match {
     const NEAR     = 6;   // max differing bits (of 64) to count as the same picture
     const CRON     = 'gwarr_photo_fp_backfill';
     const BATCH    = 25;
+    /** Bigger pictures take more memory to open than a request has; they still match by SHA-256. */
+    const MAX_PIXELS = 50000000;
 
     /** @var array|null claim id => [user_id, created_at, status, media => [id => fp]] */
     private static $index = null;
@@ -68,6 +70,9 @@ class GWARR_Photo_Match {
     private static function dhash($file, $mime) {
         if (!function_exists('imagecreatefromstring')) return null;
         if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) return null;
+        $size = @getimagesize($file);
+        if (!$size || $size[0] * $size[1] > self::MAX_PIXELS) return null;
+        wp_raise_memory_limit('image');
         $img = @imagecreatefromstring((string) file_get_contents($file));
         if (!$img) return null;
         $small = imagecreatetruecolor(9, 8);

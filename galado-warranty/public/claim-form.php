@@ -216,11 +216,11 @@ function gwarr_handle_claim_submission() {
  * Process $_FILES into WP media-library attachments, enforcing type/size/count
  * caps. Returns an array of attachment ids or a WP_Error.
  */
-function gwarr_handle_claim_uploads() {
+function gwarr_handle_claim_uploads($photo_bytes = GWARR_CLAIM_PHOTO_BYTES) {
     $ids = [];
     add_filter('wp_handle_upload_prefilter', ['GWARR_Private_Files', 'unguessable']);
     try {
-        $done = gwarr_save_claim_uploads($ids);
+        $done = gwarr_save_claim_uploads($ids, $photo_bytes);
     } finally {
         remove_filter('wp_handle_upload_prefilter', ['GWARR_Private_Files', 'unguessable']);
     }
@@ -233,7 +233,7 @@ function gwarr_handle_claim_uploads() {
 }
 
 /** Saves each file, adding its id to $ids as it goes. Returns true or a WP_Error. */
-function gwarr_save_claim_uploads(array &$ids) {
+function gwarr_save_claim_uploads(array &$ids, $photo_bytes) {
     if (empty($_FILES)) {
         // Empty when the host's post_max_size was exceeded — surface a clear hint.
         if (($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 && empty($_POST['gwarr_claim_submit'])) {
@@ -256,7 +256,7 @@ function gwarr_save_claim_uploads(array &$ids) {
             if (++$count > GWARR_CLAIM_MAX_PHOTOS) {
                 return new WP_Error('gwarr_too_many', 'Please attach at most ' . GWARR_CLAIM_MAX_PHOTOS . ' photos.');
             }
-            $err = gwarr_validate_upload($_FILES['photos'], $i, GWARR_CLAIM_PHOTO_MIMES, GWARR_CLAIM_PHOTO_BYTES, 'photo');
+            $err = gwarr_validate_upload($_FILES['photos'], $i, GWARR_CLAIM_PHOTO_MIMES, $photo_bytes, 'photo');
             if (is_wp_error($err)) {
                 return $err;
             }

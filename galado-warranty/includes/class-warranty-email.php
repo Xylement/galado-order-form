@@ -250,6 +250,18 @@ class GWARR_Email {
         return self::send($user->user_email, $m['subject'], $m['html']);
     }
 
+    /** Staff asked for a live video (class-warranty-more-photos.php). $link opens the upload page without a login. */
+    public static function send_claim_more_photos($claim, $link, $note = '') {
+        $user     = get_userdata((int) $claim->user_id);
+        $warranty = class_exists('GWARR_DB') ? GWARR_DB::find((int) $claim->warranty_id) : null;
+        if (!$user) return false;
+        $ctx = self::claim_ctx($user, $warranty, $claim, $note !== '' ? nl2br(esc_html($note)) : '');
+        $ctx['photo_url'] = $link;
+        $ctx['claim_id']  = (int) $claim->id;
+        $m = self::render_claim_email('photo', $ctx);
+        return self::send($user->user_email, $m['subject'], $m['html']);
+    }
+
     public static function send_claim_rejected($claim) {
         $user     = get_userdata((int) $claim->user_id);
         $warranty = class_exists('GWARR_DB') ? GWARR_DB::find((int) $claim->warranty_id) : null;
@@ -452,6 +464,19 @@ class GWARR_Email {
                      . ($note !== '' ? self::bcallout('red', '<strong style="color:#B80023;">Reason:</strong> ' . $note) : '')
                      . self::bp('Have more details or photos? Reply to this email, or submit a new claim from My Warranties.');
             $cta_l = 'Go to my warranties';
+        } elseif ($state === 'photo') {
+            $num     = (int) ($ctx['claim_id'] ?? 0);
+            $subject = 'One quick video for your warranty claim';
+            $pre     = 'A few seconds of video and we can finish checking your claim.';
+            $eyebrow = 'Claim #' . $num;
+            $head    = 'One quick video, ' . $name . '.';
+            $inner   = self::bp('Thanks for your warranty claim. To finish checking it, we need a few seconds of video showing the damage.')
+                     . self::bcallout('neutral', '1. Write <strong style="color:#111111;">' . $num . '</strong> on a piece of paper.<br>2. Put it beside the damage.<br>3. Tap the button and film both with your phone.')
+                     . ($note !== '' ? self::bcallout('neutral', $note) : '')
+                     . self::bmeta($meta);
+            $cta_l     = 'Film it now';
+            $cta_u     = (string) ($ctx['photo_url'] ?? $url);
+            $secondary = 'Open this on your phone. No login needed, and it takes about a minute.';
         } else { // received
             $subject = 'We\'ve received your warranty claim';
             $pre     = 'We\'ve received your GALADO warranty claim.';
