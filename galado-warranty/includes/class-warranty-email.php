@@ -16,8 +16,8 @@ if (!defined('ABSPATH')) exit;
 
 class GWARR_Email {
 
-    /** Hosted galado wordmark (transparent PNG on the Klaviyo CDN, 360px 2x). */
-    const WORDMARK = 'https://d3k81ch9hvuctc.cloudfront.net/company/SyPuBG/images/e6350915-daf0-4a66-9a94-ace488455a07.png';
+    /** Hosted galado wordmark (the Klaviyo CDN one answers 403 since GALADO left it). */
+    const WORDMARK = 'https://club.galado.com.my/brand/wordmark-v2.png';
 
     private static function afont() { return "'Archivo','Arial Black','Helvetica Neue',Arial,sans-serif"; }
     private static function bfont() { return "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"; }
