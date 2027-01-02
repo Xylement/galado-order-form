@@ -217,19 +217,34 @@ function gwarr_handle_claim_submission() {
  * caps. Returns an array of attachment ids or a WP_Error.
  */
 function gwarr_handle_claim_uploads($photo_bytes = GWARR_CLAIM_PHOTO_BYTES) {
+    $ids = [];
+    add_filter('wp_handle_upload_prefilter', ['GWARR_Private_Files', 'unguessable']);
+    try {
+        $done = gwarr_save_claim_uploads($ids, $photo_bytes);
+    } finally {
+        remove_filter('wp_handle_upload_prefilter', ['GWARR_Private_Files', 'unguessable']);
+    }
+    // One bad file refuses the whole send, so the good ones before it must not stay behind.
+    if (is_wp_error($done)) {
+        foreach ($ids as $id) wp_delete_attachment($id, true);
+        return $done;
+    }
+    return $ids;
+}
+
+/** Saves each file, adding its id to $ids as it goes. Returns true or a WP_Error. */
+function gwarr_save_claim_uploads(array &$ids, $photo_bytes) {
     if (empty($_FILES)) {
         // Empty when the host's post_max_size was exceeded — surface a clear hint.
         if (($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 && empty($_POST['gwarr_claim_submit'])) {
             return new WP_Error('gwarr_upload_too_big', 'Your files were too large to upload. Please use smaller photos or a shorter video.');
         }
-        return []; // no files attached — allowed (issue text may be enough)
+        return true; // no files attached — allowed (issue text may be enough)
     }
 
     require_once ABSPATH . 'wp-admin/includes/file.php';
     require_once ABSPATH . 'wp-admin/includes/media.php';
     require_once ABSPATH . 'wp-admin/includes/image.php';
-
-    $ids = [];
 
     // Photos — repeated field name photos[].
     if (!empty($_FILES['photos']) && is_array($_FILES['photos']['name'])) {
@@ -250,6 +265,7 @@ function gwarr_handle_claim_uploads($photo_bytes = GWARR_CLAIM_PHOTO_BYTES) {
                 return $id;
             }
             $ids[] = $id;
+            GWARR_Private_Files::mark($id);
         }
     }
 
@@ -264,10 +280,11 @@ function gwarr_handle_claim_uploads($photo_bytes = GWARR_CLAIM_PHOTO_BYTES) {
         if (is_wp_error($id)) {
             return new WP_Error('gwarr_video_failed', 'We couldn\'t process that video. Please try a shorter MP4.');
         }
-        $ids[] = $id;
+        $ids[] = (int) $id;
+        GWARR_Private_Files::mark($id);
     }
 
-    return $ids;
+    return true;
 }
 
 /**

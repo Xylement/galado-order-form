@@ -14,6 +14,7 @@ define('ABSPATH', __DIR__);
 // ---------------------------------------------------------------- WP stubs
 $GLOBALS['files'] = []; $GLOBALS['mimes'] = []; $GLOBALS['meta'] = []; $GLOBALS['cron'] = [];
 function add_action() {}
+function wp_raise_memory_limit($c) {}
 function get_attached_file($id) { return $GLOBALS['files'][$id] ?? ''; }
 function get_post_mime_type($id) { return $GLOBALS['mimes'][$id] ?? ''; }
 function get_post_meta($id, $k, $single) { return $GLOBALS['meta'][$id][$k] ?? ''; }

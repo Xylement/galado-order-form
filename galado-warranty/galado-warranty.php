@@ -460,6 +460,7 @@ add_action('plugins_loaded', function () {
         require_once GWARR_PATH . 'includes/class-warranty-orders.php';
         require_once GWARR_PATH . 'includes/class-warranty-claims.php';
         require_once GWARR_PATH . 'includes/class-warranty-photo-match.php';
+        require_once GWARR_PATH . 'includes/class-warranty-private-files.php';
         require_once GWARR_PATH . 'includes/class-warranty-more-photos.php';
         require_once GWARR_PATH . 'includes/class-warranty-diagnostics.php';
         require_once GWARR_PATH . 'public/register-shortcode.php';
@@ -484,6 +485,7 @@ add_action('plugins_loaded', function () {
         // Repeat-photo check on claims (v1.13.0): fingerprints older claim
         // files in the background; new claims are fingerprinted on submit.
         GWARR_Photo_Match::init();
+        GWARR_Private_Files::init();
         GWARR_More_Photos::init();
         if (get_option('gwarr_photo_fp_backfilled') !== GWARR_VERSION) {
             GWARR_Photo_Match::schedule_backfill();

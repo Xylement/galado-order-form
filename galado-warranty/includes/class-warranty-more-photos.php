@@ -78,6 +78,9 @@ class GWARR_More_Photos {
         }
         $id  = (int) $claim->id;
         $s   = self::state($id);
+        if ($s && count((array) $s['media']) >= self::MAX_FILES) {
+            return new WP_Error('gwarr_too_many', 'They have already sent as many files as one claim takes. Decide from those, or email them.', ['status' => 409]);
+        }
         $now = time();
         if ($s && !empty($s['ok']) && $now - (int) $s['asked_ts'] < self::AGAIN_AFTER) {
             return new WP_Error('gwarr_just_asked', 'The customer was asked a few minutes ago. Give them a little time.', ['status' => 409]);
@@ -87,13 +90,12 @@ class GWARR_More_Photos {
         }
         $s['asked_at'] = current_time('mysql');
         $s['asked_ts'] = $now;
-        $s['ok']       = 0;
+        $s['ok']       = 1;
         $s['prompt']   = (string) array_rand(self::PROMPTS);
-        update_option(self::key($id), $s, false);
+        // Saved only once the email is out: a failed second request must not hide the first and its video.
         if (!GWARR_Email::send_claim_more_photos($claim, self::link($id, $s['token']), $note)) {
             return new WP_Error('gwarr_email_failed', 'The email could not be sent, so the customer was not asked. Try again in a moment.', ['status' => 422]);
         }
-        $s['ok'] = 1;
         update_option(self::key($id), $s, false);
         return true;
     }
@@ -299,7 +301,7 @@ document.querySelectorAll('form').forEach(function(f){
     function send(){
       main.disabled=true;back.hidden=true;main.textContent='Sending, please wait';
       var d=new FormData(),x=new XMLHttpRequest();d.append('how','live');d.append('video',clip,'live.'+(clip.type.indexOf('webm')>0?'webm':'mp4'));
-      x.open('POST',location.href);x.setRequestHeader('Accept','application/json');
+      x.open('POST',location.href);x.timeout=120000;x.ontimeout=function(){bad('That took too long. Check your signal and try again.')};x.setRequestHeader('Accept','application/json');
       x.upload.onprogress=function(e){if(e.lengthComputable)fill.style.transform='scaleX('+e.loaded/e.total+')'};fill.style.transform='scaleX(0)';
       function bad(t){say.textContent=t;main.disabled=false;main.textContent='Send again';back.hidden=false}
       x.onerror=function(){bad('That did not send. Check your signal and try again.')};
