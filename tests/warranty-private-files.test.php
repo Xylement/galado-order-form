@@ -24,6 +24,7 @@ class WP_Error { public $c; public function __construct($c, $m = '', $d = []) { 
 foreach (['file', 'media', 'image'] as $f) { @mkdir(ABSPATH . 'wp-admin/includes', 0777, true); file_put_contents(ABSPATH . "wp-admin/includes/$f.php", '<?php'); }
 require __DIR__ . '/../galado-warranty/includes/class-warranty-private-files.php';
 require __DIR__ . '/../galado-warranty/public/claim-form.php';
+class Req { private $r; function __construct($r) { $this->r = $r; } function get_route() { return $this->r; } }
 $failed = 0;
 function check($l, $c) { global $failed; echo ($c ? '  PASS ' : '  FAIL ') . $l . "\n"; if (!$c) $failed++; }
 $P = 'GWARR_Private_Files';
@@ -33,12 +34,13 @@ $q = $P::hide_from_list(['post_type' => 'attachment']);
 check('the public list leaves claim files out', $q['meta_query'] === [['key' => '_gwarr_fp', 'compare' => 'NOT EXISTS']] && $q['post_type'] === 'attachment');
 $q = $P::hide_from_list(['meta_query' => [['key' => 'a']]]);
 check('beside a filter that was there', $q['meta_query'][0] === [['key' => 'a']] && $q['meta_query'][1]['key'] === '_gwarr_fp');
-check('one claim file is not found, a product photo is', is_wp_error($P::hide_one('r', (object) ['ID' => 5])) && $P::hide_one('r', (object) ['ID' => 6]) === 'r');
+check('one claim file is not found, a product photo is', is_wp_error($P::hide_one(null, [], new Req('/wp/v2/media/5'))) && is_wp_error($P::hide_one(null, [], new Req('/wp/v2/media/5/edit'))) && $P::hide_one(null, [], new Req('/wp/v2/media/6')) === null);
+check('other routes are left alone', $P::hide_one('r', [], new Req('/wp/v2/posts/5')) === 'r' && $P::hide_one('r', [], new Req('/wp/v2/media')) === 'r');
 $GLOBALS['wp_query'] = new class { public $n = 0; function set_404() { $this->n++; } };
 $GLOBALS['attachment'] = 6; $P::hide_page(); check('a product photo page opens', $GLOBALS['status'] === 200);
 $GLOBALS['attachment'] = 5; $P::hide_page(); check('a claim file page does not', $GLOBALS['status'] === 404 && $GLOBALS['wp_query']->n === 1);
 $GLOBALS['staff'] = true;
-check('staff see everything', $P::hide_from_list(['x' => 1]) === ['x' => 1] && $P::hide_one('r', (object) ['ID' => 5]) === 'r');
+check('staff see everything', $P::hide_from_list(['x' => 1]) === ['x' => 1] && $P::hide_one('r', [], new Req('/wp/v2/media/5')) === 'r');
 $GLOBALS['staff'] = false;
 
 function photos(...$names) { $n = count($names); return ['name' => $names, 'type' => array_fill(0, $n, ''), 'tmp_name' => array_fill(0, $n, 't'), 'error' => array_fill(0, $n, 0), 'size' => array_fill(0, $n, 10)]; }
